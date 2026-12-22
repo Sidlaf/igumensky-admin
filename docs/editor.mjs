@@ -65,6 +65,14 @@ function start(){
   $('#message').textContent='Локальный просмотр без входа. Публикация отключена.'
   $('#publish').title='В демоверсии отправка на GitHub отключена'
  }else if(location.origin==='https://admin.igumensky.ru'){
+  const password=document.createElement('a')
+  password.className='btn solid'
+  password.href='https://api.igumensky.ru/auth/password'
+  password.textContent='Войти по логину и паролю'
+  password.style.marginBottom='0'
+  $('#enter').before(password)
+  $('#enter').classList.remove('solid')
+  $('#enter').style.marginTop='12px'
   api('state').catch(e=>$('#message').textContent=e instanceof TypeError?'Сервис входа пока недоступен.':e.message)
  }else{
   $('#message').textContent='Предпросмотр интерфейса. Вход будет доступен после подключения admin.igumensky.ru.'

@@ -17,7 +17,7 @@ function read(req,name,key){
   if(v.name===name&&v.exp>Date.now())return v
  }catch{}
 }
-const cookie=(name,data,seconds,key)=>'__Host-'+name+'='+seal({name,...data,exp:Date.now()+seconds*1000},key)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+seconds
+export const cookie=(name,data,seconds,key)=>'__Host-'+name+'='+seal({name,...data,exp:Date.now()+seconds*1000},key)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+seconds
 const headers={'Access-Control-Allow-Origin':UI,'Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
 function reply(data,status=200,extra={}){return Response.json(data,{status,headers:{...headers,...extra}})}
 const redirect=(location,value)=>new Response(null,{status:303,headers:{...headers,Location:location,'Set-Cookie':value}})
@@ -67,7 +67,8 @@ export default async function handler(req){
  if(url.origin!==API)return reply({},403)
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
  const {GH_CLIENT_ID:client_id,GH_CLIENT_SECRET:client_secret,SESSION_KEY}=process.env
- if(!client_id||!client_secret||!/^[a-f0-9]{64}$/i.test(SESSION_KEY||''))return reply({error:'Настройте переменные Netlify.'},503)
+ if(!/^[a-f0-9]{64}$/i.test(SESSION_KEY||''))return reply({error:'Вход пока не настроен.'},503)
+ if(['/api/login','/api/callback'].includes(path)&&(!client_id||!client_secret))return reply({error:'Вход через GitHub пока не настроен.'},503)
  const key=Buffer.from(SESSION_KEY,'hex')
  try{
   if(req.method==='GET'&&path==='/api/login'){
@@ -86,8 +87,13 @@ export default async function handler(req){
   if(req.method!=='POST'||req.headers.get('origin')!==UI||req.headers.get('content-type')!=='application/json')return reply({},403)
   if(path==='/api/logout')return reply({},200,{'Set-Cookie':cookie('editor',{},0,key)})
   const session=read(req,'editor',key)
-  if(!session)return reply({error:'Войдите через GitHub.'},401)
-  const call=(...args)=>github(session.token,...args)
+  const {ADMIN_LOGIN,ADMIN_PASSWORD_HASH,ADMIN_REPO_TOKEN}=process.env
+  const byPassword=session?.method==='password'
+  const current=byPassword && ADMIN_LOGIN && ADMIN_PASSWORD_HASH && ADMIN_REPO_TOKEN &&
+   session.version===createHash('sha256').update(JSON.stringify([ADMIN_LOGIN,ADMIN_PASSWORD_HASH])).digest('hex')
+  const token=byPassword?(current?ADMIN_REPO_TOKEN:null):session?.token
+  if(!token)return reply({error:'Выберите способ входа.'},401)
+  const call=(...args)=>github(token,...args)
   if(path==='/api/state')return await catalog(call)
   if(path==='/api/publish'){
    if((await call('/user')).id!==123922821)return reply({},403)
